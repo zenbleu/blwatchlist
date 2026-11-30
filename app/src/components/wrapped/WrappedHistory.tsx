@@ -23,7 +23,10 @@ function SnapshotCard({ snapshot, onReplay }: { snapshot: MonthlyWrappedSnapshot
 
   // Build a short summary line
   const highlights: string[] = [];
-  const allCompleted = d.completedTitles.length + d.statusCompletions.length;
+  const allCompleted = new Set([
+    ...d.completedTitles.map(e => e.id),
+    ...d.statusCompletions.map(e => e.id),
+  ]).size;
   if (allCompleted > 0)          highlights.push(`${allCompleted} completed`);
   if (d.favoritesAdded.length > 0) highlights.push(`${d.favoritesAdded.length} fav${d.favoritesAdded.length > 1 ? 's' : ''}`);
   if (d.ratingsGiven > 0)        highlights.push(`${d.ratingsGiven} rated`);

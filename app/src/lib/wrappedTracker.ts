@@ -352,7 +352,7 @@ function processAnnualAction(
 
     case 'PUSH_MILESTONE': {
       const milestone = action.payload;
-      const id = `${milestone.type}-${milestone.value}`;
+      const id = milestone.milestoneId ?? `${milestone.type}-${milestone.value}`;
       if (activity.milestonesUnlocked.some(m => m.id === id)) return { ...activity, ...base };
       return {
         ...activity,
@@ -369,7 +369,7 @@ function processAnnualAction(
   }
 }
 
-function processAction(
+export function processAction(
   action: AppAction,
   state: AppState,
   activity: MonthlyActivityData,
@@ -408,37 +408,79 @@ function processAction(
       const oldEntry = state.entries.find(e => e.id === entry.id);
       if (!oldEntry || oldEntry.status === entry.status) return { ...activity, ...base };
 
-      // Status changed
       const tracked = entryToTracked(entry);
-      let patch: Partial<MonthlyActivityData> = {};
+      const nextPlanned = entry.status === 'PLANNED'
+        ? unique([...activity.plannedTitles, tracked])
+        : withoutId(activity.plannedTitles, entry.id);
+      const nextOngoing = entry.status === 'ONGOING'
+        ? unique([...activity.ongoingStarted, tracked])
+        : withoutId(activity.ongoingStarted, entry.id);
 
       if (entry.status === 'COMPLETE') {
-        patch = {
+        return {
+          ...activity,
+          ...base,
+          plannedTitles: nextPlanned,
+          ongoingStarted: nextOngoing,
+          droppedTitles: withoutId(activity.droppedTitles, entry.id),
           statusCompletions: unique([...activity.statusCompletions, tracked]),
-          countriesWatched: activity.countriesWatched.includes(entry.country)
-            ? activity.countriesWatched
-            : [...activity.countriesWatched, entry.country],
+          countriesWatched: addUnique(activity.countriesWatched, entry.country),
         };
-      } else if (entry.status === 'DROPPED') {
-        patch = { droppedTitles: unique([...activity.droppedTitles, tracked]) };
-      } else if (entry.status === 'ONGOING') {
-        // Only track if it wasn't already tracked this month as ongoing
-        if (!activity.ongoingStarted.find(t => t.id === entry.id)) {
-          patch = { ongoingStarted: [...activity.ongoingStarted, tracked] };
-        }
-      } else if (entry.status === 'PLANNED') {
-        if (!activity.plannedTitles.find(t => t.id === entry.id)) {
-          patch = { plannedTitles: [...activity.plannedTitles, tracked] };
-        }
       }
-      return { ...activity, ...base, ...patch };
+      if (entry.status === 'DROPPED') {
+        const nextRatingByEntry = { ...activity.ratingByEntry };
+        delete nextRatingByEntry[entry.id];
+        return {
+          ...activity,
+          ...base,
+          plannedTitles: nextPlanned,
+          ongoingStarted: nextOngoing,
+          completedTitles: withoutId(activity.completedTitles, entry.id),
+          statusCompletions: withoutId(activity.statusCompletions, entry.id),
+          droppedTitles: unique([...activity.droppedTitles, tracked]),
+          ratingByEntry: nextRatingByEntry,
+        };
+      }
+      return {
+        ...activity,
+        ...base,
+        plannedTitles: nextPlanned,
+        ongoingStarted: nextOngoing,
+        droppedTitles: withoutId(activity.droppedTitles, entry.id),
+      };
+    }
+
+    case 'PROMOTE_PLANNED_ENTRIES': {
+      const today = localTodayDateKey();
+      const promoted = state.entries.filter(
+        (entry) => entry.status === 'PLANNED' && entry.plannedDate && entry.plannedDate <= today,
+      );
+      if (promoted.length === 0) return activity;
+      const promotedIds = new Set(promoted.map(entry => entry.id));
+      const promotedTracked = promoted.map(entry => entryToTracked(entry));
+      return {
+        ...activity,
+        ...base,
+        plannedTitles: activity.plannedTitles.filter(item => !promotedIds.has(item.id)),
+        ongoingStarted: unique([...activity.ongoingStarted, ...promotedTracked]),
+      };
     }
 
     case 'DELETE_ENTRY': {
+      const id = action.payload;
+      const nextRatingByEntry = { ...activity.ratingByEntry };
+      delete nextRatingByEntry[id];
       return {
         ...activity,
         ...base,
         netCollectionGrowth: activity.netCollectionGrowth - 1,
+        completedTitles: withoutId(activity.completedTitles, id),
+        statusCompletions: withoutId(activity.statusCompletions, id),
+        ongoingStarted: withoutId(activity.ongoingStarted, id),
+        plannedTitles: withoutId(activity.plannedTitles, id),
+        droppedTitles: withoutId(activity.droppedTitles, id),
+        favoritesAdded: withoutId(activity.favoritesAdded, id),
+        ratingByEntry: nextRatingByEntry,
       };
     }
 
@@ -449,28 +491,30 @@ function processAction(
       if (!entry) return { ...activity, ...base };
 
       if (alreadyFavorited) {
-        // Removing
-        return { ...activity, ...base, favoritesRemoved: activity.favoritesRemoved + 1 };
-      } else {
-        // Adding
-        const tracked = entryToTracked(entry);
         return {
           ...activity,
           ...base,
-          favoritesAdded: unique([...activity.favoritesAdded, tracked]),
+          favoritesAdded: withoutId(activity.favoritesAdded, entryId),
+          favoritesRemoved: activity.favoritesRemoved + 1,
         };
       }
+      const tracked = entryToTracked(entry);
+      return {
+        ...activity,
+        ...base,
+        favoritesAdded: unique([...activity.favoritesAdded, tracked]),
+      };
     }
 
-    case 'UPDATE_FAVORITE': {
+    case 'UPDATE_FAVORITE':
+    case 'UPDATE_RATING': {
       const fav = action.payload;
       const entry = state.entries.find(e => e.id === fav.entryId);
       if (!entry) return { ...activity, ...base };
 
       const existingRating = activity.ratingByEntry[fav.entryId];
       const isEdit = !!existingRating;
-
-      const newRating = calculateOverallRating(fav);
+      const newRating = fav.overallRating > 0 ? fav.overallRating : calculateOverallRating(fav);
 
       const newRatingByEntry = {
         ...activity.ratingByEntry,
@@ -480,9 +524,56 @@ function processAction(
       return {
         ...activity,
         ...base,
-        ratingsGiven:  isEdit ? activity.ratingsGiven  : activity.ratingsGiven + 1,
+        ratingsGiven: isEdit ? activity.ratingsGiven : activity.ratingsGiven + 1,
         ratingsEdited: isEdit ? activity.ratingsEdited + 1 : activity.ratingsEdited,
-        ratingValues:  isEdit ? activity.ratingValues  : [...activity.ratingValues, newRating],
+        ratingValues: isEdit
+          ? Object.values(newRatingByEntry).map(item => item.rating)
+          : [...activity.ratingValues, newRating],
+        ratingByEntry: newRatingByEntry,
+      };
+    }
+
+    case 'REMOVE_RATING': {
+      const entryId = action.payload;
+      const hasFav = state.favorites.some(f => f.entryId === entryId);
+      if (hasFav) return { ...activity, ...base };
+      const nextRatingByEntry = { ...activity.ratingByEntry };
+      delete nextRatingByEntry[entryId];
+      return {
+        ...activity,
+        ...base,
+        ratingByEntry: nextRatingByEntry,
+      };
+    }
+
+    case 'UPDATE_STORYLINE_RATING':
+    case 'UPDATE_EPISODE_RATING': {
+      const entryId = action.payload.entryId;
+      const entry = state.entries.find(e => e.id === entryId);
+      const existingEval = state.ratings.find(r => r.entryId === entryId)
+        ?? state.favorites.find(f => f.entryId === entryId);
+      if (!entry || !existingEval) return { ...activity, ...base };
+
+      const existingRating = activity.ratingByEntry[entryId];
+      const isEdit = !!existingRating;
+      const nextStoryline = action.type === 'UPDATE_STORYLINE_RATING'
+        ? (action.payload.rating ?? existingEval.storyline)
+        : existingEval.storyline;
+      const newRating = calculateOverallRating({ ...existingEval, storyline: nextStoryline });
+
+      const newRatingByEntry = {
+        ...activity.ratingByEntry,
+        [entryId]: { ...entryToTracked(entry), rating: newRating },
+      };
+
+      return {
+        ...activity,
+        ...base,
+        ratingsGiven: isEdit ? activity.ratingsGiven : activity.ratingsGiven + 1,
+        ratingsEdited: isEdit ? activity.ratingsEdited + 1 : activity.ratingsEdited,
+        ratingValues: isEdit
+          ? Object.values(newRatingByEntry).map(item => item.rating)
+          : [...activity.ratingValues, newRating],
         ratingByEntry: newRatingByEntry,
       };
     }
@@ -497,14 +588,15 @@ function processAction(
 
     case 'PUSH_MILESTONE': {
       const milestone = action.payload;
-      const alreadyTracked = activity.milestonesUnlocked.some(m => m.id === `${milestone.type}-${milestone.value}`);
+      const id = milestone.milestoneId ?? `${milestone.type}-${milestone.value}`;
+      const alreadyTracked = activity.milestonesUnlocked.some(m => m.id === id);
       if (alreadyTracked) return { ...activity, ...base };
       return {
         ...activity,
         ...base,
         milestonesUnlocked: [
           ...activity.milestonesUnlocked,
-          { id: `${milestone.type}-${milestone.value}`, title: milestone.title, type: milestone.type, value: milestone.value },
+          { id, title: milestone.title, type: milestone.type, value: milestone.value },
         ],
       };
     }

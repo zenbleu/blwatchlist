@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
+import { Film, Tv } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import type { TrackedEntry } from '@/types/wrapped';
 
@@ -21,40 +22,53 @@ function PosterCard({ entry, accent, index, total }: {
 }) {
   const [hasError, setHasError] = useState(false);
   const offset = index - (total - 1) / 2;
+  const showImage = Boolean(entry.poster && !hasError);
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20, scale: 0.82 }}
+      initial={{ opacity: 0, y: 18, scale: 0.85 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ delay: 0.12 + index * 0.09, type: 'spring', stiffness: 180, damping: 18 }}
-      className="absolute left-1/2 top-0 h-44 w-28 overflow-hidden rounded-xl border border-white/20 bg-white/10 shadow-2xl shadow-black/50"
+      transition={{ delay: 0.1 + index * 0.07, type: 'spring', stiffness: 190, damping: 20 }}
+      className="absolute left-1/2 top-0 h-44 w-28 overflow-hidden rounded-xl border bg-[#121212] shadow-2xl shadow-black/60"
       style={{
         zIndex: index + 1,
-        left: `calc(50% + ${offset * 42}px)`,
-        rotate: `${offset * 6}deg`,
+        marginLeft: '-56px',
+        x: offset * 38,
+        rotate: offset * 5.5,
         transformOrigin: 'bottom center',
-        borderColor: `${accent}55`,
+        borderColor: `${accent}60`,
       }}
       aria-label={entry.title}
     >
-      {entry.poster && !hasError ? (
+      {showImage ? (
         <img
-          src={entry.poster}
-          alt=""
-          className="h-full w-full object-cover"
+          src={entry.poster ?? undefined}
+          alt={entry.title}
+          referrerPolicy="no-referrer"
+          draggable={false}
+          className="h-full w-full select-none object-cover"
           onError={() => setHasError(true)}
         />
       ) : (
         <div
-          className="flex h-full w-full items-center justify-center p-3 text-center text-xs font-bold text-white/80"
-          style={{ background: `linear-gradient(145deg, ${accent}99, #111 75%)` }}
+          className="flex h-full w-full flex-col items-center justify-center gap-2 p-2.5 text-center"
+          style={{ background: `linear-gradient(155deg, ${accent}45, #141414 78%)` }}
         >
-          {entry.title}
+          {entry.type === 'Movie' ? (
+            <Film className="h-5 w-5 text-white/60" />
+          ) : (
+            <Tv className="h-5 w-5 text-white/60" />
+          )}
+          <span className="line-clamp-4 text-[11px] font-bold leading-snug text-white/90">
+            {entry.title}
+          </span>
         </div>
       )}
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent px-2 pb-2 pt-7">
-        <p className="truncate text-left text-[10px] font-semibold text-white">{entry.title}</p>
-      </div>
+      {showImage && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent px-2 pb-2 pt-7">
+          <p className="truncate text-left text-[10px] font-semibold text-white">{entry.title}</p>
+        </div>
+      )}
     </motion.div>
   );
 }
@@ -69,7 +83,7 @@ export function WrappedPosterStack({ entries, accent, maxEntries = 4 }: WrappedP
 
   return (
     <div
-      className="relative h-44 w-full max-w-[17rem]"
+      className="relative mx-auto h-44 w-full max-w-[18rem]"
       aria-label={`${visibleEntries.length} title${visibleEntries.length === 1 ? '' : 's'}`}
     >
       {visibleEntries.map((entry, index) => (

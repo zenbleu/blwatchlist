@@ -15,7 +15,7 @@ import {
   currentMonthKey,
   monthKeysBetween,
 } from '@/lib/wrappedDB';
-import { generateSnapshot } from '@/lib/wrappedEngine';
+import { generateSnapshot, reconcileMonthlyActivityWithEntries } from '@/lib/wrappedEngine';
 
 // ── Storage key for "when did tracking begin" ─────────────────────────────────
 const START_MONTH_KEY = 'bl-wrapped-start-month';
@@ -66,7 +66,8 @@ export function WrappedProvider({ children }: { children: React.ReactNode }) {
       for (const month of pastMonths) {
         if (existingSet.has(month)) continue; // already generated
 
-        const activity = await loadMonthlyActivity(month);
+        const rawActivity = await loadMonthlyActivity(month);
+        const activity = reconcileMonthlyActivityWithEntries(rawActivity, state.entries);
         const snap = generateSnapshot(activity, currentCollectionSize, currentCompletedCount);
         const saved = await saveSnapshotOnce(snap);
         if (saved) newSnapshots.push(snap);
