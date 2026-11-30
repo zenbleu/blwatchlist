@@ -27,6 +27,7 @@ import type { Entry, Status, AirDay, LinkedReleaseMode, EntryRelationshipType, S
 import EpisodeReleaseCalendar from './EpisodeReleaseCalendar';
 import { getEntryRelationshipLabel, isSameEntryIdentity } from '@/lib/entry';
 import { isDateTimeOnOrBefore } from '@/lib/episodeSchedule';
+import { readAndOptimizeImage } from '@/lib/imageUtils';
 
 const COUNTRIES = [
   'Thailand', 'Japan', 'South Korea', 'Taiwan', 'China', 'Hong Kong', 'Philippines',
@@ -247,12 +248,17 @@ export default function EditEntryModal({ isOpen, onClose, onSave, entry }: EditE
     return () => window.clearInterval(timer);
   }, [isOpen, plannedDate, plannedTime, status, releaseDates.length]);
 
-  const handlePosterUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePosterUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => setPosterData(ev.target?.result as string);
-    reader.readAsDataURL(file);
+    const optimized = await readAndOptimizeImage(file, {
+      maxWidth: 600,
+      maxHeight: 900,
+      quality: 0.82,
+    });
+    if (optimized) {
+      setPosterData(optimized);
+    }
   };
 
   const handlePlannedDateChange = (date: string) => {

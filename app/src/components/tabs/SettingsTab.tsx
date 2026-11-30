@@ -148,7 +148,10 @@ export default function SettingsTab() {
       watchingSince: state.watchingSince
     };
 
-    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const serializedBackup = state.entries.length > 50
+      ? JSON.stringify(backup)
+      : JSON.stringify(backup, null, 2);
+    const blob = new Blob([serializedBackup], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -173,16 +176,6 @@ export default function SettingsTab() {
     dispatch({ type: 'SET_IMPORT_MODE', payload: true });
 
     try {
-      // Check file size
-      const fileSizeMB = file.size / (1024 * 1024);
-      if (fileSizeMB > 100) {
-        setImportError(`File too large (${fileSizeMB.toFixed(1)} MB). Maximum allowed is 100 MB.`);
-        setShowImportError(true);
-        dispatch({ type: 'SET_IMPORT_MODE', payload: false });
-        setIsImporting(false);
-        return;
-      }
-
       const text = await file.text();
 
       // Try to parse
@@ -205,19 +198,6 @@ export default function SettingsTab() {
 
       if (entries.length === 0) {
         setImportError('The backup file contains no entries.');
-        setShowImportError(true);
-        dispatch({ type: 'SET_IMPORT_MODE', payload: false });
-        setIsImporting(false);
-        return;
-      }
-
-      // Check total data size after import
-      const estimatedSizeMB = text.length / (1024 * 1024);
-      if (estimatedSizeMB > 50) {
-        setImportError(
-          `Import too large (${estimatedSizeMB.toFixed(1)} MB). The data may exceed IndexedDB storage limits. ` +
-          'Consider removing poster images from some entries to reduce size.'
-        );
         setShowImportError(true);
         dispatch({ type: 'SET_IMPORT_MODE', payload: false });
         setIsImporting(false);
@@ -320,7 +300,10 @@ export default function SettingsTab() {
       }));
 
       // Save directly to IndexedDB
-      await saveToIndexedDB(newState);
+      const saveResult = await saveToIndexedDB(newState);
+      if (!saveResult.success) {
+        throw new Error(saveResult.details || saveResult.message);
+      }
 
       // Update app state
       dispatch({ type: 'SET_STATE', payload: newState });
@@ -714,9 +697,10 @@ export default function SettingsTab() {
                   <div>
                     <p className="text-xs text-yellow-400 font-medium">Root Cause:</p>
                     <p className="text-xs text-[#888] mt-1">
-                      The original app used localStorage (5-10MB limit). With poster images,
-                      every save hit the QuotaExceededError. We use IndexedDB (50MB+). If this
-                      still fails, your browser storage is full or private mode is active.
+                      The original app used localStorage (5–10 MB limit). With poster images,
+                      saves quickly hit QuotaExceededError. We now use persistent split IndexedDB
+                      storage for entries and media blobs. If this still fails, your device storage
+                      may be full or private mode is active.
                     </p>
                   </div>
                 </div>

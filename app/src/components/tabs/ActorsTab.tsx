@@ -23,6 +23,7 @@ import type { Actor, ActorCredit, ActorRole, Entry } from '@/types';
 import Poster from '../Poster';
 import { formatRating, getEpisodeAverage } from '@/lib/rating';
 import { formatSeasonLabel } from '@/lib/entry';
+import { readAndOptimizeImage } from '@/lib/imageUtils';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import EntryModal from '../EntryModal';
@@ -117,12 +118,17 @@ function ActorForm({
     setDraft((current) => ({ ...current, [key]: value }));
   };
 
-  const handlePhoto = (file?: File) => {
+  const handlePhoto = async (file?: File) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) return;
-    const reader = new FileReader();
-    reader.onload = () => update('photo', typeof reader.result === 'string' ? reader.result : null);
-    reader.readAsDataURL(file);
+    const optimized = await readAndOptimizeImage(file, {
+      maxWidth: 400,
+      maxHeight: 400,
+      quality: 0.84,
+    });
+    if (optimized) {
+      update('photo', optimized);
+    }
   };
 
   return (
