@@ -17,7 +17,7 @@ import type {
   SpecialEpisode,
   EpisodeRating,
 } from '@/types';
-import { DEFAULT_GENRE_TAGS, normalizeGenreName } from '@/lib/genres';
+import { DEFAULT_GENRE_TAGS, MERGED_GENRE_ID_MAP, migrateEntryGenreIds, normalizeGenreName } from '@/lib/genres';
 import { saveToIndexedDB, loadFromIndexedDB } from '@/hooks/useIndexedDB';
 import type { Milestone, MilestoneType } from '@/components/MilestoneModal';
 import { trackWrappedEvent } from '@/lib/wrappedTracker';
@@ -363,9 +363,7 @@ function migrateEntry(e: Record<string, unknown>): Entry {
       : (typeof e.createdAt === 'number' ? e.createdAt : Date.now()),
     parentEntryId,
     linkedReleaseMode,
-    genres: Array.isArray(e.genres)
-      ? [...new Set(e.genres.filter((genre): genre is string => typeof genre === 'string'))]
-      : undefined,
+    genres: migrateEntryGenreIds(e.genres as readonly string[] | undefined),
     ...(episodeRatings && Object.keys(episodeRatings).length > 0 ? { episodeRatings } : {}),
     ...(typeof e.totalEpisodes === 'number' && Number.isInteger(e.totalEpisodes) && e.totalEpisodes > 0
       ? { totalEpisodes: e.totalEpisodes }
@@ -382,9 +380,24 @@ function migrateEntry(e: Record<string, unknown>): Entry {
 export function migrateGenreTags(raw: unknown): GenreTag[] {
   const defaultIds = new Set(DEFAULT_GENRE_TAGS.map((tag) => tag.id));
   const defaultNames = new Set(DEFAULT_GENRE_TAGS.map((tag) => normalizeGenreName(tag.name)));
+  const absorbedNames = new Set([
+    'coming-of-age',
+    'university',
+    'academic',
+    'youth',
+    'martial arts',
+    'detective',
+    'legal',
+    'suspense',
+    'survival',
+    'magic',
+    'paranormal',
+    'science fiction',
+    'post-apocalyptic',
+  ]);
   const customTags: GenreTag[] = [];
-  const seenNames = new Set(defaultNames);
-  const seenIds = new Set(defaultIds);
+  const seenNames = new Set([...defaultNames, ...absorbedNames]);
+  const seenIds = new Set([...defaultIds, ...Object.keys(MERGED_GENRE_ID_MAP)]);
 
   if (Array.isArray(raw)) {
     raw.forEach((value) => {
@@ -392,9 +405,6 @@ export function migrateGenreTags(raw: unknown): GenreTag[] {
       const tag = value as Record<string, unknown>;
       const id = typeof tag.id === 'string' ? tag.id.trim() : '';
       const name = typeof tag.name === 'string' ? tag.name.trim() : '';
-      const category = typeof tag.category === 'string' && tag.category.trim()
-        ? tag.category.trim()
-        : 'Custom';
       const color = typeof tag.color === 'string'
         && (/^#[0-9a-f]{6}$/i.test(tag.color) || /^hsl\(\d{1,3}\s+\d{1,3}%\s+\d{1,3}%\)$/i.test(tag.color))
         ? tag.color
@@ -404,7 +414,7 @@ export function migrateGenreTags(raw: unknown): GenreTag[] {
       if (seenIds.has(id) || seenNames.has(normalizedName)) return;
       seenIds.add(id);
       seenNames.add(normalizedName);
-      customTags.push({ id, name, category, color, custom: true });
+      customTags.push({ id, name, color, custom: true });
     });
   }
 
@@ -538,9 +548,10 @@ function validateData(data: unknown): AppState {
 
   const migratedEntriesRaw = entries.map((e: Record<string, unknown>) => {
     const entry = migrateEntry(e);
+    const migratedGenres = migrateEntryGenreIds(entry.genres);
     return {
       ...entry,
-      ...(entry.genres ? { genres: entry.genres.filter((genreId) => genreIds.has(genreId)) } : {}),
+      ...(migratedGenres ? { genres: migratedGenres.filter((genreId) => genreIds.has(genreId)) } : {}),
     };
   });
   const entriesById = new Map<string, Entry>(

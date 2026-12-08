@@ -19,6 +19,7 @@ import { migrateGenreTags, migrateOngoing, useApp } from '@/context/AppContext';
 import { useWrapped } from '@/context/WrappedContext';
 import { useAnnualWrapped } from '@/context/AnnualWrappedContext';
 import { saveToIndexedDB, clearIndexedDB } from '@/hooks/useIndexedDB';
+import { migrateEntryGenreIds } from '@/lib/genres';
 import type { StorageResult, AppState, FullBackup, BackupMetadata } from '@/types';
 import {
   Dialog,
@@ -209,8 +210,12 @@ export default function SettingsTab() {
       const processedEntries = entries.map((e: Record<string, unknown>) => {
         // Ensure timestamps exist for legacy entries
         const createdAt = typeof e.createdAt === 'number' ? e.createdAt : Date.now();
+        const migratedGenres = migrateEntryGenreIds(
+          Array.isArray(e.genres) ? (e.genres as string[]) : undefined,
+        );
         e = {
           ...e,
+          ...(migratedGenres ? { genres: migratedGenres } : {}),
           createdAt,
           lastUpdatedAt: typeof e.lastUpdatedAt === 'number' ? e.lastUpdatedAt : createdAt,
         };

@@ -15,7 +15,7 @@ export type SpinOffDirection = 'sequel' | 'prequel';
 export interface GenreTag {
   id: string;
   name: string;
-  category: string;
+  category?: string;
   color: string;
   custom?: boolean;
 }

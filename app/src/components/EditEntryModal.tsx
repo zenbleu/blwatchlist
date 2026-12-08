@@ -142,9 +142,7 @@ export default function EditEntryModal({ isOpen, onClose, onSave, entry }: EditE
     && Math.floor(totalEp) !== releaseDates.length;
   const normalizedGenreSearch = genreSearchTerm.trim().toLocaleLowerCase();
   const filteredGenreTags = state.genreTags
-    .filter((tag) =>
-      `${tag.name} ${tag.category}`.toLocaleLowerCase().includes(normalizedGenreSearch),
-    )
+    .filter((tag) => tag.name.toLocaleLowerCase().includes(normalizedGenreSearch))
     .slice(0, 60);
 
   // Reset form whenever entry changes or modal opens/closes
@@ -580,7 +578,7 @@ export default function EditEntryModal({ isOpen, onClose, onSave, entry }: EditE
                   <CommandInput
                     value={genreSearchTerm}
                     onValueChange={setGenreSearchTerm}
-                    placeholder="Search genre or category..."
+                    placeholder="Search genres..."
                     className="text-white placeholder:text-[#777]"
                   />
                   <CommandList className="max-h-60">
@@ -605,11 +603,10 @@ export default function EditEntryModal({ isOpen, onClose, onSave, entry }: EditE
                           >
                             <Check className={`h-4 w-4 ${selected ? 'opacity-100' : 'opacity-0'}`} />
                             <span
-                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              className="h-2.5 w-2.5 shrink-0 rounded-[3px]"
                               style={{ backgroundColor: tag.color }}
                             />
                             <span className="min-w-0 flex-1 truncate">{tag.name}</span>
-                            <span className="max-w-[45%] truncate text-[10px] text-[#888]">{tag.category}</span>
                           </CommandItem>
                         );
                       })}
